@@ -65,6 +65,8 @@ interface ModelSetup {
   importLine: string;
   constructorExpr: string;
   envVars: EnvVarSpec[];
+  /** Lines emitted before `const model = ...` (e.g. building a configured provider). */
+  prelude?: string[];
 }
 
 function modelSetup(provider: ModelProvider): ModelSetup {
@@ -73,25 +75,45 @@ function modelSetup(provider: ModelProvider): ModelSetup {
       return {
         importLine: 'import { openai } from "@ai-sdk/openai";',
         constructorExpr: 'openai(process.env.OPENAI_MODEL ?? "gpt-4o")',
-        envVars: [{ name: "OPENAI_API_KEY", required: true, group: "Model", description: "OpenAI API key — create one at https://platform.openai.com/api-keys" }],
+        envVars: [
+          { name: "OPENAI_API_KEY", required: true, group: "Model", description: "OpenAI API key — create one at https://platform.openai.com/api-keys" },
+          { name: "OPENAI_MODEL", required: false, group: "Model", description: "OpenAI model id. Default: gpt-4o." },
+        ],
       };
     case "anthropic":
       return {
         importLine: 'import { anthropic } from "@ai-sdk/anthropic";',
         constructorExpr: 'anthropic(process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-5")',
-        envVars: [{ name: "ANTHROPIC_API_KEY", required: true, group: "Model", description: "Anthropic API key — create one at https://console.anthropic.com/settings/keys" }],
+        envVars: [
+          { name: "ANTHROPIC_API_KEY", required: true, group: "Model", description: "Anthropic API key — create one at https://console.anthropic.com/settings/keys" },
+          { name: "ANTHROPIC_MODEL", required: false, group: "Model", description: "Anthropic model id. Default: claude-sonnet-4-5." },
+        ],
       };
     case "gemini":
       return {
         importLine: 'import { google } from "@ai-sdk/google";',
         constructorExpr: 'google(process.env.GEMINI_MODEL ?? "gemini-2.0-flash")',
-        envVars: [{ name: "GOOGLE_GENERATIVE_AI_API_KEY", required: true, group: "Model", description: "Google AI Studio API key — create one at https://aistudio.google.com/apikey" }],
+        envVars: [
+          { name: "GOOGLE_GENERATIVE_AI_API_KEY", required: true, group: "Model", description: "Google AI Studio API key — create one at https://aistudio.google.com/apikey" },
+          { name: "GEMINI_MODEL", required: false, group: "Model", description: "Gemini model id. Default: gemini-2.0-flash." },
+        ],
       };
     case "ollama":
       return {
-        importLine: 'import { ollama } from "ollama-ai-provider";',
+        importLine: 'import { createOllama } from "ollama-ai-provider";',
         constructorExpr: 'ollama(process.env.OLLAMA_MODEL ?? "llama3.1")',
-        envVars: [{ name: "OLLAMA_BASE_URL", required: false, group: "Model", description: "Local Ollama server URL. Default: http://localhost:11434 (no API key needed)." }],
+        // ollama-ai-provider expects baseURL to include the /api path; accept the plain
+        // server URL users naturally write in .env and add /api when it is missing.
+        prelude: [
+          'const ollamaBaseUrl = process.env.OLLAMA_BASE_URL?.replace(/\/$/, "");',
+          'const ollama = createOllama(',
+          '  ollamaBaseUrl ? { baseURL: ollamaBaseUrl.endsWith("/api") ? ollamaBaseUrl : `${ollamaBaseUrl}/api` } : {},',
+          ");",
+        ],
+        envVars: [
+          { name: "OLLAMA_BASE_URL", required: false, group: "Model", description: "Local Ollama server URL. Default: http://localhost:11434 (no API key needed)." },
+          { name: "OLLAMA_MODEL", required: false, group: "Model", description: "Ollama model name. Default: llama3.1." },
+        ],
       };
   }
 }
@@ -142,6 +164,7 @@ function renderIndexTs(opts: RenderProjectOptions): string {
   lines.push(model.importLine);
   lines.push("");
 
+  if (model.prelude) lines.push(...model.prelude);
   lines.push(`const model = createVercelModel({ model: ${model.constructorExpr} });`);
   lines.push('const memory = createLibsqlMemory({ url: process.env.MEMORY_DB_URL ?? "file:.wappy/memory.db" });');
   lines.push('const sessionProfileStore = createLibsqlSessionProfileStore({ url: process.env.SESSION_PROFILE_DB_URL ?? "file:.wappy/session-profile.db" });');
@@ -243,10 +266,12 @@ const WHATSAPP_ENV: EnvVarSpec[] = [
 const GOOGLE_ENV: EnvVarSpec[] = [
   { name: "GOOGLE_CLIENT_ID", required: false, group: "Google", description: "Your own Google Cloud OAuth Client ID — see GOOGLE_SETUP.md." },
   { name: "GOOGLE_CLIENT_SECRET", required: false, group: "Google", description: "Your own Google Cloud OAuth Client secret — see GOOGLE_SETUP.md." },
+  { name: "GOOGLE_REDIRECT_URI", required: false, group: "Google", description: "OAuth redirect URI. Default: http://localhost:3001/google/callback (must match your Google Cloud client)." },
+  { name: "GOOGLE_TOKENS_DB_URL", required: false, group: "Google", description: "LibSQL URL for stored Google tokens. Default: a local file at .wappy/google-tokens.db (nothing to set)." },
 ];
 
-/** Only meaningful when `memory.backend === "local"` (the default) — listed unconditionally anyway,
- * same "always list the local-file default" precedent as `MEMORY_ENV`/`SESSION_PROFILE_ENV`. */
+/** Only meaningful when `memory.backend === "local"` (the default) — only listed then; Cognee
+ * projects never read it, so listing it there was confusing. */
 const KNOWLEDGE_ENV: EnvVarSpec = {
   name: "KNOWLEDGE_DB_URL",
   required: false,
@@ -268,7 +293,9 @@ export function collectEnvVars(opts: RenderProjectOptions): EnvVarSpec[] {
   const vars: EnvVarSpec[] = [...modelSetup(answers.model.provider).envVars, ...WHATSAPP_ENV];
   vars.push(MEMORY_ENV);
   vars.push(SESSION_PROFILE_ENV);
-  vars.push(KNOWLEDGE_ENV);
+  if (answers.memory.backend === "local") {
+    vars.push(KNOWLEDGE_ENV);
+  }
   if (answers.memory.backend === "cognee") {
     vars.push(...COGNEE_ENV);
   }

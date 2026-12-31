@@ -111,6 +111,8 @@ describe("renderProject — productivity: true", () => {
     expect(env).not.toContain("TASKS_DB_URL");
     expect(env).toContain("Google");
     expect(env).toContain("\n# GOOGLE_CLIENT_ID=\n");
+    expect(env).toContain("\n# GOOGLE_REDIRECT_URI=\n");
+    expect(env).toContain("\n# GOOGLE_TOKENS_DB_URL=\n");
     expect(env).toContain("\n# GOOGLE_CLIENT_SECRET=\n");
   });
 

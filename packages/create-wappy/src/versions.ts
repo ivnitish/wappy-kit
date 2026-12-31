@@ -11,7 +11,13 @@ import type { PartVersions } from "./templates.js";
 export function readPartVersions(fromUrl: string = import.meta.url): PartVersions {
   const require = createRequire(fromUrl);
   const read = (pkg: string): string => {
-    const pkgJsonPath = require.resolve(`${pkg}/package.json`);
+    // This package is not in its own node_modules in the monorepo, so self-resolving
+    // "@wappy_ai/create-agent/package.json" crashes there. Its package.json is always one
+    // level up from both src/ (tests) and dist/ (built/published).
+    const pkgJsonPath =
+      pkg === "@wappy_ai/create-agent"
+        ? new URL("../package.json", fromUrl)
+        : require.resolve(`${pkg}/package.json`);
     const parsed = JSON.parse(readFileSync(pkgJsonPath, "utf8")) as { version: string };
     return parsed.version;
   };

@@ -70,11 +70,12 @@ describe("renderProject — memory: cognee", () => {
     expect(pkg.dependencies["@libsql/client"]).toBeUndefined();
   });
 
-  test(".env.sample lists COGNEE_BASE_URL (looks required) and COGNEE_API_KEY (optional), not KNOWLEDGE_DB_URL's local-only framing", () => {
+  test(".env.sample lists COGNEE_BASE_URL (looks required) and COGNEE_API_KEY (optional), and not the unused KNOWLEDGE_DB_URL", () => {
     const env = files.get(".env.sample")!;
     expect(env).toContain("COGNEE_BASE_URL=\n");
     expect(env).not.toContain("# COGNEE_BASE_URL="); // required: left blank, NOT commented out
     expect(env).toContain("\n# COGNEE_API_KEY=\n"); // optional: commented out
+    expect(env).not.toContain("KNOWLEDGE_DB_URL");
   });
 
   test("COGNEE_SETUP.md is generated with the real base URL/API key guidance and the honest self-hosted-LLM caveat", () => {

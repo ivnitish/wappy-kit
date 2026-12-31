@@ -135,6 +135,17 @@ describe("runDev — happy path", () => {
     expect(print).toHaveBeenCalledWith(expect.stringContaining("/webhook"));
   });
 
+  test("port 0 logs the actual bound port, not 0", async () => {
+    const print = vi.fn();
+    const server = fakeServer();
+    (server as unknown as { address: () => { port: number } }).address = () => ({ port: 43210 });
+    const importProject = vi.fn(async () => ({ agent: fakeAgent(), channel: fakeChannel() }));
+    const result = await runDev({ cwd: projectDir(), print, env: ENV, port: 0, createServer: () => server, importProject, tunnel: false });
+    expect(result.exitCode).toBe(0);
+    expect(print).toHaveBeenCalledWith(expect.stringContaining("http://localhost:43210/webhook"));
+    expect(print).not.toHaveBeenCalledWith(expect.stringContaining("localhost:0"));
+  });
+
   test("PORT env var is used when --port wasn't given; explicit port wins over PORT", async () => {
     const importProject = vi.fn(async () => ({ agent: fakeAgent(), channel: fakeChannel() }));
 
