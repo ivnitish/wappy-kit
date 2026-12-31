@@ -136,6 +136,29 @@ describe("renderProject — model provider branches", () => {
     expect(files.get("index.ts")).toContain(ctorPrefix);
     expect(files.get(".env.sample")).toContain(`${envVar}=`);
   });
+
+  test("optional model override env vars are listed in .env.sample for every provider", () => {
+    const cases = [
+      ["openai", "OPENAI_MODEL"],
+      ["anthropic", "ANTHROPIC_MODEL"],
+      ["gemini", "GEMINI_MODEL"],
+      ["ollama", "OLLAMA_MODEL"],
+    ] as const;
+    for (const [provider, envVar] of cases) {
+      const files = fileMap(renderProject({ answers: complete({ model: { provider } }), versions: VERSIONS }));
+      expect(files.get(".env.sample")).toContain(`\n# ${envVar}=\n`);
+      expect(files.get("index.ts")).toContain(`process.env.${envVar}`);
+    }
+  });
+
+  test("ollama passes OLLAMA_BASE_URL to createOllama, adding the /api path when missing", () => {
+    const files = fileMap(renderProject({ answers: complete({ model: { provider: "ollama" } }), versions: VERSIONS }));
+    const indexTs = files.get("index.ts")!;
+    expect(indexTs).toContain('import { createOllama } from "ollama-ai-provider";');
+    expect(indexTs).toContain("process.env.OLLAMA_BASE_URL");
+    expect(indexTs).toContain("createOllama(");
+    expect(indexTs).toContain('endsWith("/api")');
+  });
 });
 
 describe("renderProject — WhatsApp credentials are never asked for", () => {

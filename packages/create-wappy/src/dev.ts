@@ -126,17 +126,19 @@ export async function runDev(opts: RunDevOptions): Promise<RunDevResult> {
     server.once("error", reject);
     server.listen(port, () => resolvePromise());
   });
-  opts.print(`Webhook server listening on http://localhost:${port}/webhook`);
+  const address = typeof server.address === "function" ? server.address() : null;
+  const boundPort = typeof address === "object" && address !== null ? address.port : port;
+  opts.print(`Webhook server listening on http://localhost:${boundPort}/webhook`);
 
   let tunnelClose: (() => Promise<void>) | undefined;
   if (opts.tunnel !== false) {
     try {
-      const t = await (opts.openTunnel ?? defaultOpenTunnel)(port);
+      const t = await (opts.openTunnel ?? defaultOpenTunnel)(boundPort);
       tunnelClose = t.close;
       opts.print(`Public webhook URL: ${t.url}/webhook`);
       opts.print(`Paste that URL (with /webhook) and your WHATSAPP_VERIFY_TOKEN into Meta's webhook configuration.`);
     } catch (e) {
-      opts.print(`Tunnel failed to start (${e instanceof Error ? e.message : String(e)}) — the server is still running locally on port ${port}.`);
+      opts.print(`Tunnel failed to start (${e instanceof Error ? e.message : String(e)}) — the server is still running locally on port ${boundPort}.`);
     }
   }
 
@@ -144,12 +146,14 @@ export async function runDev(opts: RunDevOptions): Promise<RunDevResult> {
   // local Google-connect page alongside the webhook server, same process, same `wappy dev` command
   // — no separate step for the person running this, and nothing to start/stop in the background.
   if (project.taskUiServer) {
-    const taskUiPort = Number(env.CONNECT_UI_PORT ?? port + 1);
+    const taskUiPort = Number(env.CONNECT_UI_PORT ?? boundPort + 1);
     await new Promise<void>((resolvePromise, reject) => {
       project.taskUiServer!.once("error", reject);
       project.taskUiServer!.listen(taskUiPort, () => resolvePromise());
     });
-    opts.print(`Connect Google: http://localhost:${taskUiPort}/`);
+    const taskUiAddress = typeof project.taskUiServer.address === "function" ? project.taskUiServer.address() : null;
+    const boundTaskUiPort = typeof taskUiAddress === "object" && taskUiAddress !== null ? taskUiAddress.port : taskUiPort;
+    opts.print(`Connect Google: http://localhost:${boundTaskUiPort}/`);
   }
 
   const close = async () => {
